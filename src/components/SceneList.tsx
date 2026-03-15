@@ -59,8 +59,8 @@ const SceneList = () => {
 
   return (
     <div className="space-y-6">
-      {scenes.map((scene) => (
-        <div key={scene.id} className="bg-slate-900/40 rounded-2xl border border-white/5 overflow-hidden">
+      {scenes.map((scene, index) => (
+        <div key={scene.id || `scene-stream-${index}`} className="bg-slate-900/40 rounded-2xl border border-white/5 overflow-hidden">
           {/* Header Section */}
           <div className="bg-slate-900/60 px-4 sm:px-6 py-4 sm:py-5 flex flex-col sm:flex-row items-start justify-between border-b border-white/5 gap-4 sm:gap-0">
             <div className="flex items-start gap-3 sm:gap-4">
@@ -109,7 +109,7 @@ const SceneList = () => {
               <h4 className="text-[11px] font-bold uppercase tracking-widest text-slate-500 mb-3">Shot Breakdown</h4>
               <div className="bg-slate-930 rounded-xl border border-white/5 space-y-4 p-3 sm:p-4 shadow-inner">
                 {scene.recommended_shots?.map((shot, i) => {
-                  const shotKey = shot.id ? `${shot.id}-${i}` : `${scene.id}-${i}`;
+                  const shotKey = shot.id ? `${shot.id}-${i}` : `scene-${index}-shot-${i}`;
                   const isExpanded = expandedShots[shotKey] || false;
                   
                   return (

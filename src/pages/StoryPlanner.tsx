@@ -3,13 +3,15 @@ import { useStoryStore } from '../store/useStoryStore';
 import CharacterSheet from '../components/CharacterSheet';
 import LocationList from '../components/LocationList';
 import SceneList from '../components/SceneList';
-import { Users, MapPin, Film, Loader2, Home, Download } from 'lucide-react';
+import { Users, MapPin, Film, Loader2, Home, Download, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { exportToMarkdown } from '../services/exportService';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 const StoryPlanner = () => {
   const [activeTab, setActiveTab] = useState('characters');
   const { isAnalyzing, characters, locations, scenes, weathers } = useStoryStore();
+  const { setIsModalOpen } = useSettingsStore();
   const navigate = useNavigate();
 
   const handleExport = () => {
@@ -37,6 +39,13 @@ const StoryPlanner = () => {
                 title="Home"
               >
                 <Home className="w-4 h-4 md:w-5 md:h-5 text-slate-400 group-hover:text-white" />
+              </button>
+              <button
+                onClick={() => setIsModalOpen(true)}
+                className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-slate-800 flex items-center justify-center hover:bg-slate-700 transition-all group shrink-0"
+                title="AI Settings"
+              >
+                <Settings className="w-4 h-4 md:w-5 md:h-5 text-slate-400 group-hover:text-white group-hover:rotate-45 transition-all duration-500" />
               </button>
               <div className="h-6 w-px bg-white/10 hidden sm:block"></div>
               <h1 className="text-base sm:text-lg md:text-xl font-black tracking-tighter uppercase italic flex items-center gap-2 md:gap-3">

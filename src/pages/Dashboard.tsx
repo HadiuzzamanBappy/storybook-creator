@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Upload, FileText, Sparkles, ArrowRight, Type } from 'lucide-react';
+import { Upload, FileText, Sparkles, ArrowRight, Type, Settings } from 'lucide-react';
 import { useStoryStore } from '../store/useStoryStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { useNavigate } from 'react-router-dom';
 import { processDocument } from '../services/documentProcessor';
 import { analyzeStory } from '../services/narrativeAgent';
@@ -11,6 +12,7 @@ const Dashboard = () => {
   const [textInput, setTextInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const { setStoryText, setStoryData, setIsAnalyzing, storyLength, setStoryLength } = useStoryStore();
+  const { setIsModalOpen } = useSettingsStore();
   const navigate = useNavigate();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -53,7 +55,17 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-900 to-slate-900">
+    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-900 to-slate-900 relative">
+      
+      {/* Settings Button Top Right */}
+      <button 
+        onClick={() => setIsModalOpen(true)}
+        className="absolute top-6 right-6 p-3 bg-slate-800/50 hover:bg-slate-800 border border-white/5 rounded-2xl text-slate-400 hover:text-white transition-all shadow-xl backdrop-blur-md group"
+        title="AI Settings"
+      >
+        <Settings className="w-5 h-5 group-hover:rotate-45 transition-transform duration-500" />
+      </button>
+
       <div className="max-w-3xl w-full text-center space-y-6 sm:space-y-8">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 font-medium text-sm">

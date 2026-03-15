@@ -1,8 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { parse } from 'partial-json';
 import type { AIAnalysisResult } from '../store/useStoryStore';
-
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+import { useSettingsStore } from '../store/useSettingsStore';
 
 // Fallback mock stream for when Gemini API fails or key is missing
 async function streamMockData(onProgress?: (partial: Partial<AIAnalysisResult>) => void): Promise<AIAnalysisResult> {
@@ -46,14 +45,15 @@ async function streamMockData(onProgress?: (partial: Partial<AIAnalysisResult>) 
 }
 
 export async function analyzeStory(text: string, storyLength: string, onProgress?: (partial: Partial<AIAnalysisResult>) => void): Promise<AIAnalysisResult> {
-  if (!API_KEY || API_KEY === 'your_gemini_api_key_here') {
-    console.warn('Using mock streaming data because API key is missing or invalid.');
+  const { provider, apiKeys } = useSettingsStore.getState();
+  
+  // Fall back to the environment variable ONLY for gemini if the user hasn't set one up, just for testing convenience
+  const apiKey = apiKeys[provider] || (provider === 'gemini' ? import.meta.env.VITE_GEMINI_API_KEY : '');
+
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    console.warn(`Using mock streaming data because API key for ${provider} is missing.`);
     return streamMockData(onProgress);
   }
-
-  const genAI = new GoogleGenerativeAI(API_KEY);
-  // Defaulting to a widely available model to prevent 404s for new users
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
   const prompt = `
     Analyze the following narrative and extract structured story information for a storyboard planning tool.
@@ -120,45 +120,130 @@ export async function analyzeStory(text: string, storyLength: string, onProgress
     ${text}
   `;
 
-  try {
-    const result = await model.generateContentStream(prompt);
+  if (provider === 'gemini') {
+    const genAI = new GoogleGenerativeAI(apiKey);
+    // Defaulting to a widely available model to prevent 404s for new users
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
-    let accumulatedText = '';
-    for await (const chunk of result.stream) {
-      accumulatedText += chunk.text();
-
-      if (onProgress) {
-        let cleanText = accumulatedText;
-        // Strip markdown blocks if Gemini formats it
-        if (cleanText.includes('```json')) {
-          cleanText = cleanText.split('```json')[1];
-        }
-        if (cleanText.includes('```')) {
-          cleanText = cleanText.split('```')[0];
-        }
-
-        try {
-          const parsed = parse(cleanText.trim());
-          if (parsed && typeof parsed === 'object') {
-            onProgress(parsed as Partial<AIAnalysisResult>);
-          }
-        } catch {
-          // It's normal for partial json parsing to fail occasionally if extremely malformed
+    try {
+      const result = await model.generateContentStream(prompt);
+      let accumulatedText = '';
+      for await (const chunk of result.stream) {
+        accumulatedText += chunk.text();
+        if (onProgress) {
+          let cleanText = accumulatedText;
+          if (cleanText.includes('```json')) cleanText = cleanText.split('```json')[1];
+          if (cleanText.includes('```')) cleanText = cleanText.split('```')[0];
+          try {
+            const parsed = parse(cleanText.trim());
+            if (parsed && typeof parsed === 'object') {
+              onProgress(parsed as Partial<AIAnalysisResult>);
+            }
+          } catch { /* ignore */ }
         }
       }
+      let responseText = accumulatedText;
+      if (responseText.includes('```json')) responseText = responseText.split('```json')[1].split('```')[0].trim();
+      else if (responseText.includes('```')) responseText = responseText.split('```')[1].split('```')[0].trim();
+      return JSON.parse(responseText.trim()) as AIAnalysisResult;
+    } catch (error) {
+      console.warn('Gemini API failed, falling back to mock streaming:', error);
+      return streamMockData(onProgress);
+    }
+  } else {
+    // OpenAI-compatible streaming
+    let endpoint = '';
+    let modelName = '';
+    
+    switch (provider) {
+      case 'openai':
+        endpoint = 'https://api.openai.com/v1/chat/completions';
+        modelName = 'gpt-4o-mini';
+        break;
+      case 'grok':
+        endpoint = 'https://api.x.ai/v1/chat/completions';
+        modelName = 'grok-beta';
+        break;
+      case 'openrouter':
+        endpoint = 'https://openrouter.ai/api/v1/chat/completions';
+        modelName = 'google/gemini-2.5-flash'; // OpenRouter default
+        break;
+      case 'zai':
+        // Placeholder endpoint for ZAI, assuming it is openai-compatible
+        endpoint = 'https://api.zai.chat/v1/chat/completions'; 
+        modelName = 'zai-model';
+        break;
     }
 
-    // Final full parse
-    let responseText = accumulatedText;
-    if (responseText.includes('```json')) {
-      responseText = responseText.split('```json')[1].split('```')[0].trim();
-    } else if (responseText.includes('```')) {
-      responseText = responseText.split('```')[1].split('```')[0].trim();
-    }
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          ...(provider === 'openrouter' ? {
+            'HTTP-Referer': window.location.origin,
+            'X-Title': 'Storybook Creator',
+          } : {})
+        },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [{ role: 'user', content: prompt }],
+          stream: true,
+          response_format: { type: "json_object" } // Enforce JSON response if supported
+        })
+      });
 
-    return JSON.parse(responseText.trim()) as AIAnalysisResult;
-  } catch (error) {
-    console.warn('Gemini API failed, falling back to mock streaming:', error);
-    return streamMockData(onProgress);
+      if (!response.ok) throw new Error(`API error: ${response.status}`);
+      if (!response.body) throw new Error('No response body');
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulatedText = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n');
+        
+        for (const line of lines) {
+          if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+            try {
+              const data = JSON.parse(line.slice(6));
+              const delta = data.choices[0]?.delta?.content || '';
+              accumulatedText += delta;
+
+              if (onProgress) {
+                let cleanText = accumulatedText;
+                if (cleanText.includes('```json')) cleanText = cleanText.split('```json')[1];
+                if (cleanText.includes('```')) cleanText = cleanText.split('```')[0];
+                
+                try {
+                  const parsed = parse(cleanText.trim());
+                  if (parsed && typeof parsed === 'object') {
+                    onProgress(parsed as Partial<AIAnalysisResult>);
+                  }
+                } catch { /* ignore */ }
+              }
+            } catch {
+              // ignore parse errors for broken chunks
+            }
+          }
+        }
+      }
+
+      // Final full parse
+      let responseText = accumulatedText;
+      if (responseText.includes('```json')) responseText = responseText.split('```json')[1].split('```')[0].trim();
+      else if (responseText.includes('```')) responseText = responseText.split('```')[1].split('```')[0].trim();
+      
+      return JSON.parse(responseText.trim()) as AIAnalysisResult;
+
+    } catch (error) {
+       console.warn(`${provider} API failed, falling back to mock streaming:`, error);
+       return streamMockData(onProgress);
+    }
   }
 }

@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
 import StoryPlanner from './pages/StoryPlanner';
+import { SettingsModal } from './components/SettingsModal';
 
 function App() {
   return (
@@ -10,6 +11,7 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/planner" element={<StoryPlanner />} />
         </Routes>
+        <SettingsModal />
       </div>
     </Router>
   );
