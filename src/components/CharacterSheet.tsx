@@ -1,8 +1,17 @@
+import { useState } from 'react';
 import { useStoryStore } from '../store/useStoryStore';
-import { User, Shield, Briefcase, Info } from 'lucide-react';
+import { User, Shield, Briefcase, Info, Copy, Check } from 'lucide-react';
 
 const CharacterSheet = () => {
   const { characters, isAnalyzing } = useStoryStore();
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopy = (text: string, id: string) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   if (isAnalyzing && characters.length === 0) {
     return (
@@ -35,8 +44,8 @@ const CharacterSheet = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {characters.map((char) => (
-        <div key={char.id} className="premium-card space-y-4">
+      {characters.map((char, index) => (
+        <div key={char.id ? `${char.id}-${index}` : index} className="premium-card space-y-4">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center">
@@ -47,6 +56,19 @@ const CharacterSheet = () => {
                 <p className="text-sm text-slate-400">{char.age || 'Unknown age'} • {char.gender || 'Unknown gender'}</p>
               </div>
             </div>
+            {char.prompt && (
+              <button
+                onClick={() => handleCopy(char.prompt!, char.id)}
+                className={`p-2 rounded-xl transition-colors shrink-0 ${
+                  copiedId === char.id 
+                    ? 'bg-green-500/10 text-green-500' 
+                    : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                }`}
+                title="Copy Character Generation Prompt"
+              >
+                {copiedId === char.id ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              </button>
+            )}
           </div>
 
           <div className="space-y-3 pt-2">

@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { Upload, FileText, Sparkles, ArrowRight } from 'lucide-react';
+import { Upload, FileText, Sparkles, ArrowRight, Type } from 'lucide-react';
 import { useStoryStore } from '../store/useStoryStore';
 import { useNavigate } from 'react-router-dom';
 import { processDocument } from '../services/documentProcessor';
 import { analyzeStory } from '../services/narrativeAgent';
 
 const Dashboard = () => {
+  const [inputMode, setInputMode] = useState<'upload' | 'text'>('upload');
   const [file, setFile] = useState<File | null>(null);
+  const [textInput, setTextInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
-  const { setStoryText, setStoryData, setIsAnalyzing } = useStoryStore();
+  const { setStoryText, setStoryData, setIsAnalyzing, storyLength, setStoryLength } = useStoryStore();
   const navigate = useNavigate();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -18,7 +20,8 @@ const Dashboard = () => {
   };
 
   const handleUpload = async () => {
-    if (!file) return;
+    if (inputMode === 'upload' && !file) return;
+    if (inputMode === 'text' && !textInput.trim()) return;
 
     // Navigate immediately to show skeletons while processing
     setIsAnalyzing(true);
@@ -26,11 +29,16 @@ const Dashboard = () => {
     navigate('/planner');
 
     try {
-      // 1. Process document locally
-      const text = await processDocument(file);
+      // 1. Process document locally or use text input
+      let text = '';
+      if (inputMode === 'upload') {
+        text = await processDocument(file!);
+      } else {
+        text = textInput;
+      }
       setStoryText(text);
-      
-      const analysis = await analyzeStory(text, (partial) => {
+
+      const analysis = await analyzeStory(text, storyLength, (partial) => {
         setStoryData(partial);
       });
       setStoryData(analysis);
@@ -45,8 +53,8 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-900 to-slate-900">
-      <div className="max-w-3xl w-full text-center space-y-8">
+    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-900 to-slate-900">
+      <div className="max-w-3xl w-full text-center space-y-6 sm:space-y-8">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 font-medium text-sm">
             <Sparkles className="w-4 h-4" />
@@ -60,36 +68,86 @@ const Dashboard = () => {
           </p>
         </div>
 
-        <div className="premium-card max-w-xl mx-auto border-2 border-dashed border-slate-700 hover:border-blue-500/50 transition-colors cursor-pointer group">
-          <input
-            type="file"
-            id="file-upload"
-            className="hidden"
-            onChange={handleFileChange}
-            accept=".docx,.pdf,.txt"
-          />
-          <label htmlFor="file-upload" className="flex flex-col items-center gap-4 cursor-pointer py-10">
-            <div className="w-16 h-16 rounded-2xl bg-blue-500/10 flex items-center justify-center group-hover:bg-blue-500/20 transition-colors">
-              <Upload className="w-8 h-8 text-blue-500" />
+        <div className="flex flex-col items-center gap-6 mb-4 w-full">
+          <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 w-full px-4 sm:px-0">
+            <button
+              onClick={() => setInputMode('upload')}
+              className={`w-full sm:w-auto px-6 py-3 sm:py-2 rounded-lg font-medium transition-colors flex items-center justify-center ${inputMode === 'upload' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'}`}
+            >
+              <Upload className="w-5 h-5 sm:w-4 sm:h-4 mr-2" />
+              Upload File
+            </button>
+            <button
+              onClick={() => setInputMode('text')}
+              className={`w-full sm:w-auto px-6 py-3 sm:py-2 rounded-lg font-medium transition-colors flex items-center justify-center ${inputMode === 'text' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'}`}
+            >
+              <Type className="w-5 h-5 sm:w-4 sm:h-4 mr-2" />
+              Paste Text
+            </button>
+          </div>
+
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-sm text-slate-400 font-medium">Select Target Scene Count</p>
+            <div className="flex bg-slate-800 p-1 rounded-lg">
+              {(['short', 'medium', 'film'] as const).map((length) => (
+                <button
+                  key={length}
+                  onClick={() => setStoryLength(length)}
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-colors capitalize ${storyLength === length
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+                    }`}
+                >
+                  {length === 'short' ? 'Short' : length === 'medium' ? 'Medium' : 'Film'}
+                </button>
+              ))}
             </div>
-            <div className="space-y-1">
-              <p className="text-lg font-semibold text-white">
-                {file ? file.name : 'Upload your story document'}
-              </p>
-              <p className="text-sm text-slate-400">Supports .docx, .pdf, .txt</p>
-            </div>
-          </label>
+          </div>
         </div>
 
-        {file && (
-          <button
-            onClick={handleUpload}
-            disabled={isUploading}
-            className="btn-primary px-8 py-4 text-lg flex items-center gap-2 mx-auto disabled:opacity-50"
-          >
-            {isUploading ? 'Processing...' : 'Generate Story Plan'}
-            <ArrowRight className="w-5 h-5" />
-          </button>
+        {inputMode === 'upload' ? (
+          <div className="premium-card max-w-xl mx-auto border-2 border-dashed border-slate-700 hover:border-blue-500/50 transition-colors cursor-pointer group">
+            <input
+              type="file"
+              id="file-upload"
+              className="hidden"
+              onChange={handleFileChange}
+              accept=".docx,.pdf,.txt"
+            />
+            <label htmlFor="file-upload" className="flex flex-col items-center gap-4 cursor-pointer py-10">
+              <div className="w-16 h-16 rounded-2xl bg-blue-500/10 flex items-center justify-center group-hover:bg-blue-500/20 transition-colors">
+                <Upload className="w-8 h-8 text-blue-500" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-lg font-semibold text-white">
+                  {file ? file.name : 'Upload your story document'}
+                </p>
+                <p className="text-sm text-slate-400">Supports .docx, .pdf, .txt</p>
+              </div>
+            </label>
+          </div>
+        ) : (
+          <div className="premium-card max-w-xl mx-auto p-1 border-2 border-slate-700 focus-within:border-blue-500/50 transition-colors group">
+            <textarea
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder="Paste your story text here..."
+              className="w-full h-48 bg-transparent text-white placeholder-slate-500 p-4 resize-none outline-none focus:ring-0"
+            />
+          </div>
+        )}
+
+        {(file || textInput.trim()) && (
+          <div className="px-4 w-full">
+            <button
+              onClick={handleUpload}
+              disabled={isUploading}
+              className="btn-primary w-full sm:w-auto px-8 py-4 text-lg flex items-center justify-center gap-2 mx-auto disabled:opacity-50"
+            >
+              {isUploading ? 'Processing...' : 'Generate Story Plan'}
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">

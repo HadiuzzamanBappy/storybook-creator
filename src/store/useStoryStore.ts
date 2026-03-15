@@ -9,12 +9,14 @@ export interface Character {
   clothing?: string;
   role?: string;
   traits: string[];
+  prompt?: string;
 }
 
 export interface Location {
   id: string;
   name: string;
   description: string;
+  prompt?: string;
 }
 
 export interface ImageShot {
@@ -51,8 +53,10 @@ interface StoryState {
   weathers: string[];
   scenes: Scene[];
   isAnalyzing: boolean;
+  storyLength: string;
   
   setStoryText: (text: string) => void;
+  setStoryLength: (length: string) => void;
   setStoryData: (data: Partial<AIAnalysisResult>) => void;
   updateCharacter: (id: string, updates: Partial<Character>) => void;
   updateLocation: (id: string, updates: Partial<Location>) => void;
@@ -66,9 +70,11 @@ export const useStoryStore = create<StoryState>((set) => ({
   locations: [],
   weathers: [],
   scenes: [],
+  storyLength: 'medium',
   isAnalyzing: false,
 
   setStoryText: (text) => set({ storyText: text }),
+  setStoryLength: (length) => set({ storyLength: length }),
   
   setStoryData: (data) => set({
     characters: data.characters || [],

@@ -1,8 +1,10 @@
-export const exportToMarkdown = (storyData: any) => {
+import type { AIAnalysisResult, Character, Location, Scene, ImageShot } from '../store/useStoryStore';
+
+export const exportToMarkdown = (storyData: AIAnalysisResult) => {
   let md = `# Story Plan: ${storyData.scenes[0]?.scene_title || 'Untitled'}\n\n`;
 
   md += `## Characters\n\n`;
-  storyData.characters.forEach((char: any) => {
+  storyData.characters.forEach((char: Character) => {
     md += `### ${char.name}\n`;
     md += `- **Age/Gender:** ${char.age || 'N/A'} / ${char.gender || 'N/A'}\n`;
     md += `- **Role:** ${char.role}\n`;
@@ -12,13 +14,13 @@ export const exportToMarkdown = (storyData: any) => {
   });
 
   md += `## Locations\n\n`;
-  storyData.locations.forEach((loc: any) => {
+  storyData.locations.forEach((loc: Location) => {
     md += `### ${loc.name}\n`;
     md += `${loc.description}\n\n`;
   });
 
   md += `## Scene Breakdown\n\n`;
-  storyData.scenes.forEach((scene: any) => {
+  storyData.scenes.forEach((scene: Scene) => {
     md += `### Scene ${scene.scene_number}: ${scene.scene_title}\n`;
     md += `- **Location:** ${scene.location}\n`;
     md += `- **Weather:** ${scene.weather}\n`;
@@ -27,7 +29,7 @@ export const exportToMarkdown = (storyData: any) => {
     md += `- **Emotion:** ${scene.emotion}\n\n`;
 
     md += `#### Image Shots\n\n`;
-    scene.recommended_shots.forEach((shot: any, i: number) => {
+    scene.recommended_shots.forEach((shot: ImageShot, i: number) => {
       md += `**Shot ${i + 1}: ${shot.title}**\n`;
       md += `*Prompt:* \`${shot.prompt}\`\n\n`;
     });
@@ -36,7 +38,7 @@ export const exportToMarkdown = (storyData: any) => {
   downloadFile(md, 'story-plan.md', 'text/markdown');
 };
 
-export const exportToJSON = (storyData: any) => {
+export const exportToJSON = (storyData: AIAnalysisResult) => {
   const json = JSON.stringify(storyData, null, 2);
   downloadFile(json, 'story-plan.json', 'application/json');
 };
