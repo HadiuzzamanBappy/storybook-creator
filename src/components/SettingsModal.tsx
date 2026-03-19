@@ -1,19 +1,48 @@
 import React, { useEffect, useState } from 'react';
-import { useSettingsStore, type AIProvider } from '../store/useSettingsStore';
-import { Settings, Key, Zap, X, ShieldAlert, Check } from 'lucide-react';
+import { useSettingsStore, type ProviderCapabilities } from '../store/useSettingsStore';
+import { Settings, Key, Zap, X, ShieldAlert, Check, Type, Image as ImageIcon, Film, Loader2, CheckCircle2 } from 'lucide-react';
 
-const PROVIDERS: { id: AIProvider; name: string; icon: React.ReactNode; link: string; color: string }[] = [
-  { id: 'gemini', name: 'Google Gemini', icon: <Zap className="w-5 h-5" />, link: 'https://aistudio.google.com/app/apikey', color: 'text-blue-500 bg-blue-500/10 border-blue-500/20' },
-  { id: 'openai', name: 'OpenAI (ChatGPT)', icon: <Zap className="w-5 h-5" />, link: 'https://platform.openai.com/api-keys', color: 'text-green-500 bg-green-500/10 border-green-500/20' },
-  { id: 'grok', name: 'Grok (xAI)', icon: <Zap className="w-5 h-5" />, link: 'https://console.x.ai/', color: 'text-white bg-white/10 border-white/20' },
-  { id: 'openrouter', name: 'OpenRouter', icon: <Zap className="w-5 h-5" />, link: 'https://openrouter.ai/keys', color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
-  { id: 'zai', name: 'ZAI', icon: <Zap className="w-5 h-5" />, link: '#', color: 'text-purple-500 bg-purple-500/10 border-purple-500/20' },
-];
+import { PROVIDER_DETAILS, detectProviderCapabilities, DEFAULT_CAPABILITIES } from '../config/aiProviders';
+
+const CapabilityRow = ({ icon, label, capability }: { icon: React.ReactNode, label: string, capability: ProviderCapabilities['text'] }) => (
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-2 border-b border-white/5 last:border-0">
+    <div className="flex items-center gap-3 text-slate-300">
+      <div className="text-slate-500">{icon}</div>
+      <span className="text-sm font-medium">{label}</span>
+      
+      {capability.model && (
+        <span className="font-mono text-[10px] text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20 tracking-wider">
+          {capability.model}
+        </span>
+      )}
+    </div>
+    <div className="flex items-center gap-2">
+      {capability.supported ? (
+        <Check className="w-4 h-4 text-green-500 shrink-0" />
+      ) : (
+        <X className="w-4 h-4 text-red-500 shrink-0" />
+      )}
+      {capability.details && (
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider shrink-0 ${
+          capability.type === 'warning' ? 'bg-amber-500/10 text-amber-500' :
+          capability.type === 'success' ? 'bg-green-500/10 text-green-500' :
+          capability.type === 'error' ? 'bg-red-500/10 text-red-500' :
+          'bg-slate-800 text-slate-300'
+        }`}>
+          {capability.type === 'warning' && '⚡ '}
+          {capability.details}
+        </span>
+      )}
+    </div>
+  </div>
+);
+
+
 
 export const SettingsModal = () => {
-  const { provider, setProvider, apiKeys, setApiKey, isModalOpen, setIsModalOpen, getApiKey } = useSettingsStore();
+  const { provider, setProvider, apiKeys, setApiKey, setProviderCapabilities, isModalOpen, setIsModalOpen, getApiKey } = useSettingsStore();
   const [localKey, setLocalKey] = useState(apiKeys[provider] || '');
-  const [showSavedMsg, setShowSavedMsg] = useState(false);
+  const [step, setStep] = useState<'input' | 'checking' | 'capabilities'>('input');
 
   // Auto-open if blocking
   const hasValidKey = !!getApiKey().trim();
@@ -29,16 +58,25 @@ export const SettingsModal = () => {
 
   if (!isModalOpen && hasValidKey) return null;
 
-  const currentProviderConfig = PROVIDERS.find(p => p.id === provider);
+  const currentProviderConfig = PROVIDER_DETAILS[provider];
 
-  const handleSave = () => {
-    setApiKey(provider, localKey.trim());
-    setShowSavedMsg(true);
-    setTimeout(() => setShowSavedMsg(false), 2000);
+  const handleSave = async () => {
+    if (!localKey.trim()) return;
+    
+    setStep('checking');
+    const keyToSave = localKey.trim();
+    
+    const detectedCaps = await detectProviderCapabilities(provider, keyToSave);
+    
+    setApiKey(provider, keyToSave);
+    setProviderCapabilities(provider, detectedCaps);
+    setStep('capabilities');
+  };
 
-    // If it has a key now, we can allow closing
+  const handleContinue = () => {
     if (localKey.trim() !== '') {
-      setTimeout(() => setIsModalOpen(false), 600);
+      setIsModalOpen(false);
+      setTimeout(() => setStep('input'), 300); // Reset UI after modal closes
     }
   };
 
@@ -46,6 +84,7 @@ export const SettingsModal = () => {
     // Prevent closing if we are in blocking mode
     if (isBlocking) return;
     setIsModalOpen(false);
+    setTimeout(() => setStep('input'), 300); // Reset UI after modal closes
   };
 
   return (
@@ -78,7 +117,8 @@ export const SettingsModal = () => {
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-8">
+        {step === 'input' && (
+          <div className="p-6 space-y-8">
           {/* Provider Selection */}
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-300 uppercase tracking-widest flex items-center gap-2">
@@ -86,7 +126,7 @@ export const SettingsModal = () => {
               1. Select Provider
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {PROVIDERS.map((p) => (
+              {Object.values(PROVIDER_DETAILS).map((p) => (
                 <button
                   key={p.id}
                   title={p.name}
@@ -138,25 +178,75 @@ export const SettingsModal = () => {
               Your key is stored <strong>locally in your browser</strong> and is never sent to our servers. It is securely transmitted directly to the AI provider.
             </p>
           </div>
-        </div>
+          </div>
+        )}
+
+        {step === 'checking' && (
+          <div className="p-16 flex flex-col items-center justify-center space-y-6">
+            <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-bold text-white">Detecting API Capabilities</h3>
+              <p className="text-sm text-slate-400">Verifying features for {currentProviderConfig?.name}...</p>
+            </div>
+          </div>
+        )}
+
+        {step === 'capabilities' && (
+          <div className="p-6 space-y-6">
+            <div className="flex flex-col items-center justify-center space-y-3 mb-6">
+              <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mb-2">
+                <CheckCircle2 className="w-8 h-8 text-green-500" />
+              </div>
+              <h3 className="text-xl font-bold text-white tracking-tight">API Setup Complete</h3>
+              <p className="text-sm text-slate-400 text-center">Your key has been securely saved locally.</p>
+            </div>
+
+            <div className="bg-slate-900 border border-white/5 shadow-inner rounded-xl p-5 relative mt-4">
+              <h4 className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-4 bg-slate-900 border border-white/5 absolute -top-3 left-4 px-3 py-1 rounded-full">
+                Provider Capability Map
+              </h4>
+              <div className="space-y-4 md:space-y-5 mt-2">
+                <CapabilityRow 
+                  icon={<Type className="w-4 h-4" />} 
+                  label="Text Generation" 
+                  capability={useSettingsStore.getState().providerCapabilities[provider]?.text || DEFAULT_CAPABILITIES[provider].text} 
+                />
+                <CapabilityRow 
+                  icon={<ImageIcon className="w-4 h-4" />} 
+                  label="Image Generation" 
+                  capability={useSettingsStore.getState().providerCapabilities[provider]?.image || DEFAULT_CAPABILITIES[provider].image} 
+                />
+                <CapabilityRow 
+                  icon={<Film className="w-4 h-4" />} 
+                  label="Video Generation" 
+                  capability={useSettingsStore.getState().providerCapabilities[provider]?.video || DEFAULT_CAPABILITIES[provider].video} 
+                />
+              </div>
+            </div>
+            
+            <button
+              onClick={handleContinue}
+              className="w-full mt-4 px-8 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-colors shadow-lg shadow-blue-500/20"
+            >
+              Go to Home Page
+            </button>
+          </div>
+        )}
 
         {/* Footer */}
-        <div className="p-6 border-t border-white/5 bg-slate-900/50 flex flex-col sm:flex-row items-center justify-between gap-4">
+        {step === 'input' && (
+          <div className="p-6 border-t border-white/5 bg-slate-900/50 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-sm font-medium text-slate-400 w-full sm:w-auto text-center sm:text-left">
-            {showSavedMsg && (
-              <span className="text-green-500 flex items-center justify-center sm:justify-start gap-1">
-                <Check className="w-4 h-4" /> Key securely saved locally
-              </span>
-            )}
           </div>
           <button
             onClick={handleSave}
             disabled={!localKey.trim()}
             className="w-full sm:w-auto px-8 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {isBlocking ? 'Save & Start' : 'Save Configuration'}
+            {isBlocking ? 'Save & Continue' : 'Check Capabilities & Save'}
           </button>
         </div>
+        )}
       </div>
     </div>
   );

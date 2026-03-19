@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Upload, FileText, Sparkles, ArrowRight, Type, Settings } from 'lucide-react';
 import { useStoryStore } from '../store/useStoryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -11,7 +11,7 @@ const Dashboard = () => {
   const [file, setFile] = useState<File | null>(null);
   const [textInput, setTextInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
-  const { setStoryText, setStoryData, setIsAnalyzing, storyLength, setStoryLength } = useStoryStore();
+  const { setStoryText, setStoryData, setIsAnalyzing, storyLength, setStoryLength, characters } = useStoryStore();
   const { setIsModalOpen } = useSettingsStore();
   const navigate = useNavigate();
 
@@ -21,9 +21,35 @@ const Dashboard = () => {
     }
   };
 
+  // Auto-redirect to the saved storyboard on startup exactly once per session
+  useEffect(() => {
+    if (characters.length > 0 && !sessionStorage.getItem('startup_redirect')) {
+      sessionStorage.setItem('startup_redirect', 'true');
+      navigate('/planner');
+    }
+  }, [characters.length, navigate]);
+
+  // Auto-redirect to the saved storyboard on startup exactly once per session
+  useEffect(() => {
+    if (characters.length > 0 && !sessionStorage.getItem('startup_redirect')) {
+      sessionStorage.setItem('startup_redirect', 'true');
+      navigate('/planner');
+    }
+  }, [characters.length, navigate]);
+
   const handleUpload = async () => {
     if (inputMode === 'upload' && !file) return;
     if (inputMode === 'text' && !textInput.trim()) return;
+
+    // Backup existing data in case of API failure so LocalStorage isn't permanently wiped
+    const store = useStoryStore.getState();
+    const backupData = {
+      characters: store.characters,
+      locations: store.locations,
+      weather: store.weathers, // Use .weather to match AIAnalysisResult Partial
+      scenes: store.scenes,
+    };
+    const backupText = store.storyText;
 
     // Navigate immediately to show skeletons while processing
     setIsAnalyzing(true);
@@ -48,6 +74,10 @@ const Dashboard = () => {
       const message = error instanceof Error ? error.message : 'Failed to process document';
       console.error('Error during processing/analysis:', error);
       alert(message || 'Failed to process document. Please try again.');
+
+      // Restore the backup so the user doesn't lose their previous story because of an API failure
+      setStoryData(backupData);
+      setStoryText(backupText);
     } finally {
       setIsUploading(false);
       setIsAnalyzing(false);
@@ -56,9 +86,9 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-900 to-slate-900 relative">
-      
+
       {/* Settings Button Top Right */}
-      <button 
+      <button
         onClick={() => setIsModalOpen(true)}
         className="absolute top-6 right-6 p-3 bg-slate-800/50 hover:bg-slate-800 border border-white/5 rounded-2xl text-slate-400 hover:text-white transition-all shadow-xl backdrop-blur-md group"
         title="AI Settings"
@@ -106,8 +136,8 @@ const Dashboard = () => {
                   key={length}
                   onClick={() => setStoryLength(length)}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-colors capitalize ${storyLength === length
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
                     }`}
                 >
                   {length === 'short' ? 'Short' : length === 'medium' ? 'Medium' : 'Film'}
@@ -146,6 +176,18 @@ const Dashboard = () => {
               placeholder="Paste your story text here..."
               className="w-full h-48 bg-transparent text-white placeholder-slate-500 p-4 resize-none outline-none focus:ring-0"
             />
+          </div>
+        )}
+
+        {characters.length > 0 && !(file || textInput.trim()) && (
+          <div className="px-4 w-full animate-in fade-in slide-in-from-bottom-4">
+            <button
+              onClick={() => navigate('/planner')}
+              className="w-full sm:w-auto px-8 py-4 text-lg flex items-center justify-center gap-2 mx-auto rounded-xl bg-slate-800 text-white hover:bg-slate-700 transition-colors border border-white/10 shadow-lg group"
+            >
+              Resume Saved Storyboard
+              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+            </button>
           </div>
         )}
 
