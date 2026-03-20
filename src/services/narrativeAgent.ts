@@ -29,8 +29,12 @@ export async function analyzeStory(text: string, storyLength: string, onProgress
        - "medium": 6-8 scenes
        - "film": 20+ scenes
     6. PROMPT GENERATION: You MUST provide a standalone, highly detailed AI image generation prompt for EVERY Character, EVERY Location, and EVERY Scene Shot.
+    7. JSON STRICTNESS: You MUST return ONLY valid, parseable JSON. 
+       - NEVER forget to wrap string values in double quotes. 
+       - NEVER use single quotes for JSON keys or values.
+       - The output MUST start with an opening curly brace "{" and end with a closing curly brace "}". Do NOT start directly with "characters".
     
-    Return ONLY a JSON object containing characters, locations, weather, and scenes.
+    Return ONLY A RAW, VALID JSON OBJECT. Do NOT wrap it in markdown block quotes. Do NOT add conversational text. Do NOT add trailing commas.
     
     Structure:
     {
@@ -106,6 +110,16 @@ export async function analyzeStory(text: string, storyLength: string, onProgress
       let responseText = accumulatedText;
       if (responseText.includes('```json')) responseText = responseText.split('```json')[1].split('```')[0].trim();
       else if (responseText.includes('```')) responseText = responseText.split('```')[1].split('```')[0].trim();
+      responseText = responseText.trim();
+      
+      // Auto-heal missing opening bracket caused by hallucination
+      if (responseText.startsWith('"characters"')) {
+        responseText = '{' + responseText;
+      }
+      if (!responseText.endsWith('}')) {
+        responseText = responseText + '}';
+      }
+
       try {
         return JSON.parse(responseText.trim()) as AIAnalysisResult;
       } catch (parseError) {
@@ -202,6 +216,15 @@ export async function analyzeStory(text: string, storyLength: string, onProgress
       let responseText = accumulatedText;
       if (responseText.includes('```json')) responseText = responseText.split('```json')[1].split('```')[0].trim();
       else if (responseText.includes('```')) responseText = responseText.split('```')[1].split('```')[0].trim();
+      responseText = responseText.trim();
+      
+      // Auto-heal missing opening bracket caused by hallucination
+      if (responseText.startsWith('"characters"')) {
+        responseText = '{' + responseText;
+      }
+      if (!responseText.endsWith('}')) {
+        responseText = responseText + '}';
+      }
       
       // Sanitize literal control characters before final parse
       // eslint-disable-next-line no-control-regex
